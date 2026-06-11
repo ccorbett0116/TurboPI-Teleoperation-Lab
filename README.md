@@ -91,6 +91,7 @@ By the end of this lab you should be able to:
 ## Required Materials
 
 - Your assembled TurboPi robot, charged and powered on
+- A USB keyboard, USB mouse, and a monitor with an HDMI input (needed for the initial Wi-Fi setup in Part 1)
 - Your laptop with PuTTY (or another SSH client) and TigerVNC Viewer installed (from Lab 3)
 - A free Tailscale account (sign up at https://tailscale.com with a Google, Microsoft, or GitHub account)
 - A Wi-Fi network with internet access (your instructor will tell you which one to use)
@@ -131,17 +132,29 @@ So far you have connected to your robot only through its own Wi-Fi hotspot (AP m
 - the robot keeps one stable address no matter what Wi-Fi it joins
 - you spend less time fighting the network and more time on the robot
 
-### Step 1 — Put the robot on a network with internet
+### Step 0 — Connect a keyboard, mouse, and monitor to the robot
 
-Tailscale needs internet access to log in, and the robot has none while it is in AP mode. Switch it to **STA mode** (station mode, where the robot joins an existing Wi-Fi network as a client).
+**Do this first, before anything else.** Plug directly into the Raspberry Pi:
 
-Connect to your robot the Lab 3 way (its hotspot, then SSH or VNC), and edit the Wi-Fi configuration:
+- A USB keyboard
+- A USB mouse
+- A monitor via HDMI
+
+Power on the robot. After about 30 seconds you will see the robot's desktop appear on the monitor. This direct connection is the most reliable way to configure Wi-Fi and is your recovery method if wireless access ever breaks.
+
+> **Why this matters:** the robot has no keyboard or screen of its own, and all of the wireless setup steps below require you to interact with it. Connecting peripherals directly eliminates any chicken-and-egg dependency on the network.
+
+### Step 1 — Connect the robot to a Wi-Fi network
+
+Tailscale needs internet access, and the robot has none while it is in AP mode (broadcasting its own hotspot). Switch it to **STA mode** so it joins the lab Wi-Fi as a client.
+
+In a terminal on the robot's desktop (right-click the desktop → Open Terminal), edit the Wi-Fi configuration:
 
 ```bash
 nano /home/pi/hiwonder-toolbox/wifi_conf.py
 ```
 
-Set the mode to `2` (STA) and fill in the network your instructor tells you to use:
+Set the mode to `2` (STA) and fill in the network name and password your instructor gives you:
 
 ```python
 WIFI_MODE = 2
@@ -149,21 +162,34 @@ WIFI_STA_SSID = '<network-name>'
 WIFI_STA_PASSWORD = '<network-password>'
 ```
 
-Save and reboot (`sudo reboot`). The robot's hotspot will disappear and the robot will join the network instead. Connect your laptop to the **same network**.
+Save the file (`Ctrl+X`, then `Y`, then `Enter`), then reboot:
 
-> **To switch back to AP mode later**, set `WIFI_MODE = 1` again and reboot. Keep a copy of your AP settings commented out in the file so you can restore them easily.
+```bash
+sudo reboot
+```
 
-### Step 2 — Find the robot and SSH in
+The robot's hotspot will disappear. After it reboots, the monitor will show the desktop again, and the robot will be on the lab Wi-Fi. Connect your laptop to the **same network**.
 
-On most networks the robot can be reached by its hostname:
+> **To switch back to AP mode later**, set `WIFI_MODE = 1` again and reboot. Keep a copy of your AP settings commented out so you can restore them easily.
+
+### Step 2 — Install Tailscale on your laptop
+
+While the robot is rebooting, install the Tailscale client on your laptop:
+
+1. Go to https://tailscale.com/download and download the installer for your operating system.
+2. Run the installer and sign in with a Google, Microsoft, or GitHub account. This creates your personal tailnet.
+
+Keep Tailscale running on your laptop — you will add the robot to the same tailnet in the next step.
+
+### Step 3 — SSH into the robot and join your tailnet
+
+Once the robot has rebooted, open a terminal on your laptop and connect via SSH. On most networks the hostname works:
 
 ```bash
 ssh pi@raspberrypi.local
 ```
 
-If that fails, ask your instructor for the robot's IP address on the lab network, then `ssh pi@<robot-ip>`. The password is the same one you used in Lab 3.
-
-### Step 3 — Log the robot into your tailnet
+If that fails, look at the robot's monitor — the desktop usually shows the IP address, or ask your instructor. Then connect with `ssh pi@<robot-ip>`. The password is `raspberrypi`.
 
 Tailscale is already installed on the robot. In your SSH session, run:
 
@@ -171,20 +197,18 @@ Tailscale is already installed on the robot. In your SSH session, run:
 sudo tailscale up
 ```
 
-It prints a login URL like `https://login.tailscale.com/a/xxxxxxxxxxxx`. Open that URL **in a browser on your laptop**, log in to your Tailscale account, and approve the device. Back in the SSH session, the command finishes once the robot is registered.
-
-Install the Tailscale client on your laptop too (https://tailscale.com/download) and log in to the **same account**. Both devices are now on your tailnet.
+It prints a login URL like `https://login.tailscale.com/a/xxxxxxxxxxxx`. Open that URL in a browser on your laptop, sign in to the **same Tailscale account** you used in Step 2, and approve the device. The SSH command finishes once the robot is registered on your tailnet.
 
 ### Step 4 — Verify the connection
 
-On the robot:
+On the robot (in your SSH session):
 
 ```bash
 tailscale status
 tailscale ip -4
 ```
 
-`tailscale status` should list both your robot and your laptop. `tailscale ip -4` prints the robot's tailnet address (it starts with `100.`). You can also confirm both devices appear at https://login.tailscale.com/admin/machines.
+`tailscale status` should list both your robot and your laptop. `tailscale ip -4` prints the robot's tailnet address, which starts with `100.`. You can also confirm both devices appear at https://login.tailscale.com/admin/machines.
 
 ### Step 5 — SSH over Tailscale
 
@@ -197,10 +221,10 @@ ssh pi@<tailscale-ip>
 If MagicDNS is enabled on your tailnet (it is on by default), the hostname works too:
 
 ```bash
-ssh pi@<machine-name>
+ssh pi@raspberrypi
 ```
 
-where `<machine-name>` is the name shown in `tailscale status` (typically `raspberrypi`). This connection now works even when your laptop is on a completely different network than the robot.
+This connection works even when your laptop and robot are on completely different networks. You no longer need the monitor, keyboard, or mouse plugged into the robot after this point — Tailscale is your permanent remote access channel.
 
 ### Step 6 (optional) — VNC over Tailscale
 
@@ -573,6 +597,17 @@ Run through this checklist before calling the TA over:
 **Tailscale device does not appear online.** The robot has no internet. Check that STA mode worked: `iwconfig` or `ip addr` on the robot should show it joined your Wi-Fi, and `ping 1.1.1.1` should succeed. If `tailscale up` printed nothing, run `sudo tailscale up` again and complete the browser login within a few minutes.
 
 **SSH connection refused or timed out.** Confirm the address: `tailscale ip -4` on the robot (over VNC if needed) and make sure the Tailscale client on your laptop is running and logged in to the same account. `tailscale ping <robot>` from your laptop tests the tailnet link specifically.
+
+**`ros2 topic list` only shows `/parameter_events` and `/rosout` — none of the robot topics appear.** The robot's startup nodes are running but their internal communication state has gone stale, which can happen after the robot has been powered on for a long time without a restart. Restart the bringup to fix it:
+
+```bash
+docker exec turbopi bash -c 'pkill -f "ros2 launch bringup"'
+docker exec --user ubuntu turbopi bash -c \
+  'source /home/ubuntu/ros2_ws/.robotrc 2>/dev/null; \
+   nohup ros2 launch bringup bringup.launch.py > /tmp/bringup.log 2>&1 &'
+```
+
+Wait about 10 seconds for all nodes to come up, then run `ros2 topic list` again. You should see the full list including `/cmd_vel`, `/sonar_controller/get_distance`, `/image_raw`, and others.
 
 **ROS 2 topic not found.** You are probably outside the container, or forgot the two `source` lines. Open a container shell as in Lab 3 and check `ros2 topic list` again.
 
